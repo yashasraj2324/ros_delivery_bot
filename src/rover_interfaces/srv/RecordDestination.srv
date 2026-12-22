@@ -1,0 +1,12 @@
+string name
+string kind                 # "destination" | "anchor" | "dock"
+string map_name
+float64 marker_size_m       # default 0.12
+bool is_home
+---
+bool success
+int32 marker_id
+string node_id
+string sheet_png_path
+string sheet_pdf_path
+string message

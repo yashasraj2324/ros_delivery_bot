@@ -1,0 +1,5 @@
+string mode                 # "MANUAL" | "AUTONOMOUS" | "STOPPED"
+---
+bool success
+string active_mode
+string message

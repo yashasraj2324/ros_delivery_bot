@@ -1,0 +1,9 @@
+string map_name
+string destination_id
+string delivery_id
+---
+bool accepted
+string route_summary
+float64 estimated_distance_m
+float64 estimated_eta_s
+string message

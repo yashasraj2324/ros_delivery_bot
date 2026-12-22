@@ -1,0 +1,7 @@
+string map_name
+string action               # "start_recording" | "save_map" | "cancel_recording" | "load_map"
+---
+bool success
+int32 total_nodes
+int32 total_edges
+string message
