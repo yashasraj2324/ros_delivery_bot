@@ -14,6 +14,7 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Range
 from std_msgs.msg import Bool, String
+from rover_interfaces.srv import RecordDestination, SetMode, StartDelivery
 import websockets
 
 from rover_gateway_bridge.gateway_protocol import (
@@ -32,7 +33,8 @@ class WsGatewayBridgeNode(Node):
         self.declare_parameter('robot_id', os.environ.get('ROVER_ROBOT_ID', 'rover-01'))
         self.declare_parameter('robot_api_key', os.environ.get('ROVER_API_KEY', ''))
 
-        self.ws_url = self.get_parameter('backend_ws_url').get_parameter_value().string_value
+        env_ws = os.environ.get('ROVER_BACKEND_WS_URL', '').strip()
+        self.ws_url = env_ws or self.get_parameter('backend_ws_url').get_parameter_value().string_value
         self.robot_id = self.get_parameter('robot_id').get_parameter_value().string_value
         self.api_key = self.get_parameter('robot_api_key').get_parameter_value().string_value
 
@@ -45,6 +47,9 @@ class WsGatewayBridgeNode(Node):
 
         self.pub_estop = self.create_publisher(Bool, '/robot/estop', 10)
         self.pub_cmd_vel = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.cli_set_mode = self.create_client(SetMode, '/rover/set_mode')
+        self.cli_record_dest = self.create_client(RecordDestination, '/rover/record_destination')
+        self.cli_start_deliv = self.create_client(StartDelivery, '/rover/start_delivery')
 
         self.create_subscription(Odometry, '/odom/fused', self._on_odom, 10)
         self.create_subscription(Range, '/range/front/filtered', lambda m: self._on_us(0, m), qos_profile_sensor_data)
@@ -140,6 +145,7 @@ class WsGatewayBridgeNode(Node):
                 robot_id=self.robot_id, msg_type='command_ack', command_id=cid, status='ACTIVE'
             )))
             kind = cmd.get('kind')
+            payload = cmd.get('payload') or {}
             if kind == 'stop':
                 self.estop_active = True
                 self.pub_estop.publish(Bool(data=True))
@@ -147,6 +153,31 @@ class WsGatewayBridgeNode(Node):
             elif kind == 'reset_estop':
                 self.estop_active = False
                 self.pub_estop.publish(Bool(data=False))
+            elif kind in ('teleop', 'cmd_vel'):
+                tw = Twist()
+                tw.linear.x = float(payload.get('linear_x', payload.get('v', 0.0)))
+                tw.angular.z = float(payload.get('angular_z', payload.get('w', 0.0)))
+                self.pub_cmd_vel.publish(tw)
+            elif kind == 'set_mode' and self.cli_set_mode.service_is_ready():
+                req = SetMode.Request()
+                req.mode = str(payload.get('mode', 'MANUAL'))
+                self.mode = req.mode
+                self.cli_set_mode.call_async(req)
+            elif kind == 'record_destination' and self.cli_record_dest.service_is_ready():
+                req = RecordDestination.Request()
+                req.name = str(payload.get('name', 'Destination'))
+                req.kind = str(payload.get('kind', 'destination'))
+                req.map_name = str(payload.get('map_name', 'office_corridor'))
+                req.marker_size_m = float(payload.get('marker_size_m', 0.12))
+                req.is_home = bool(payload.get('is_home', False))
+                self.cli_record_dest.call_async(req)
+            elif kind in ('start_delivery', 'navigate') and self.cli_start_deliv.service_is_ready():
+                req = StartDelivery.Request()
+                req.map_name = str(payload.get('map_name', 'office_corridor'))
+                req.destination_id = str(payload.get('destination_id', ''))
+                req.delivery_id = str(payload.get('delivery_id', cid))
+                self.mode = 'AUTONOMOUS'
+                self.cli_start_deliv.call_async(req)
 
     def destroy_node(self) -> bool:
         self._stop.set()
