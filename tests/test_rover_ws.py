@@ -50,8 +50,13 @@ def test_aruco_sheet_generation_and_solvepnp_roundtrip(tmp_path: Path) -> None:
     px_w = int(round(K[0, 0] * 0.12 / 1.2))
     # Crop just the marker bits + border (exclude quiet zone margin for exact black-square size)
     aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
-    marker_raw = cv2.aruco.generateImageMarker(aruco_dict, 7, px_w) if hasattr(cv2.aruco, 'generateImageMarker') else patch
-    marker_bgr = cv2.cvtColor(marker_raw, cv2.COLOR_GRAY2BGR)
+    if hasattr(cv2.aruco, 'generateImageMarker'):
+        marker_raw = cv2.aruco.generateImageMarker(aruco_dict, 7, px_w)
+    elif hasattr(cv2.aruco, 'drawMarker'):
+        marker_raw = cv2.aruco.drawMarker(aruco_dict, 7, px_w)
+    else:
+        marker_raw = cv2.resize(patch, (px_w, px_w), interpolation=cv2.INTER_NEAREST)
+    marker_bgr = cv2.cvtColor(marker_raw, cv2.COLOR_GRAY2BGR) if marker_raw.ndim == 2 else marker_raw
     x0, y0 = 320 - px_w // 2, 240 - px_w // 2
     canvas[y0 : y0 + px_w, x0 : x0 + px_w] = marker_bgr
 
