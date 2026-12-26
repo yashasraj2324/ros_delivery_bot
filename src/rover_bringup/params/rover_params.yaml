@@ -19,6 +19,8 @@ ekf_localization_node:
     meters_per_tick: 0.005105       # 65 mm wheel, 20-slot disk, RISING_FALLING = 40 ticks/rev
     dropout_streak_cycles: 8        # 8 active cycles -> single-wheel fault fallback
     markers_json: "~/robot_data/maps/office_corridor/markers.json"
+    odom_mode: "hybrid"             # 'hybrid' (cmd_vel+PWM+IMU) until PB12..15 have 100nF caps, then 'encoders'
+    cmd_vel_linear_scale: 1.0
 
 mapping_recorder_node:
   ros__parameters:

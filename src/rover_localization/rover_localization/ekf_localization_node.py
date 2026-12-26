@@ -8,7 +8,7 @@ from pathlib import Path
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from geometry_msgs.msg import PoseWithCovarianceStamped
+from geometry_msgs.msg import PoseWithCovarianceStamped, Twist
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Imu
 from std_msgs.msg import Int16MultiArray, Int32MultiArray, String
@@ -23,10 +23,15 @@ class EkfLocalizationNode(Node):
         self.declare_parameter('meters_per_tick', 0.005105)
         self.declare_parameter('dropout_streak_cycles', 8)
         self.declare_parameter('markers_json', '')
+        self.declare_parameter('odom_mode', 'encoders')  # 'encoders' | 'hybrid' (cmd_vel + IMU + PWM gate)
+        self.declare_parameter('cmd_vel_linear_scale', 1.0)
 
         mpt = self.get_parameter('meters_per_tick').get_parameter_value().double_value
         streak = self.get_parameter('dropout_streak_cycles').get_parameter_value().integer_value
         self.markers_json_path = self.get_parameter('markers_json').get_parameter_value().string_value
+        self.odom_mode = self.get_parameter('odom_mode').get_parameter_value().string_value
+        self.cmd_vel_scale = self.get_parameter('cmd_vel_linear_scale').get_parameter_value().double_value
+        self.mpt = mpt
 
         self.ekf = FaultTolerantEKF(meters_per_tick=mpt, dropout_streak_cycles=streak)
         self.markers: dict[int, tuple[float, float, float]] = {}
@@ -34,16 +39,20 @@ class EkfLocalizationNode(Node):
 
         self.latest_ticks = [0, 0, 0, 0]
         self.latest_pwm = [0.0, 0.0]
+        self.latest_cmd_v = 0.0
+        self.latest_cmd_t = 0.0
+        self.hybrid_tick_acc = 0.0
         self.last_imu_t: float | None = None
 
         self.pub_odom = self.create_publisher(Odometry, '/odom/fused', 10)
         self.create_subscription(Imu, '/imu/data_raw', self._on_imu, qos_profile_sensor_data)
         self.create_subscription(Int32MultiArray, '/wheel_ticks', self._on_ticks, qos_profile_sensor_data)
         self.create_subscription(Int16MultiArray, '/motors/pwm_feedback', self._on_pwm, qos_profile_sensor_data)
+        self.create_subscription(Twist, '/cmd_vel', self._on_cmd_vel, 10)
         self.create_subscription(String, '/tinyml/state', self._on_tinyml, 10)
         self.create_subscription(ArucoPoseArray, '/aruco/detections', self._on_aruco, 10)
         self.create_subscription(PoseWithCovarianceStamped, '/initialpose', self._on_reset_pose, 10)
-        self.get_logger().info('ekf_localization_node ready (/odom/fused)')
+        self.get_logger().info(f'ekf_localization_node ready (/odom/fused, odom_mode={self.odom_mode})')
 
     def _load_markers(self) -> None:
         if not self.markers_json_path:
@@ -63,6 +72,10 @@ class EkfLocalizationNode(Node):
     def _on_pwm(self, msg: Int16MultiArray) -> None:
         if len(msg.data) >= 2:
             self.latest_pwm = [float(msg.data[0]) / 1000.0, float(msg.data[1]) / 1000.0]
+
+    def _on_cmd_vel(self, msg: Twist) -> None:
+        self.latest_cmd_v = float(msg.linear.x)
+        self.latest_cmd_t = self.get_clock().now().nanoseconds * 1e-9
 
     def _on_tinyml(self, msg: String) -> None:
         try:
@@ -96,8 +109,17 @@ class EkfLocalizationNode(Node):
         dt = max(1e-4, min(0.2, now - self.last_imu_t))
         self.last_imu_t = now
 
+        ticks_for_ekf = self.latest_ticks
+        if self.odom_mode == 'hybrid':
+            motors_active = abs(self.latest_pwm[0]) > 0.05 or abs(self.latest_pwm[1]) > 0.05
+            cmd_fresh = (now - self.latest_cmd_t) <= 0.6
+            if motors_active and cmd_fresh and self.mpt > 0.0:
+                self.hybrid_tick_acc += (self.latest_cmd_v * self.cmd_vel_scale * dt) / self.mpt
+            t_int = int(round(self.hybrid_tick_acc))
+            ticks_for_ekf = [t_int, t_int, t_int, t_int]
+
         x, y, th = self.ekf.predict(
-            ticks=self.latest_ticks,
+            ticks=ticks_for_ekf,
             gz_rad_s=float(msg.angular_velocity.z),
             dt_s=dt,
             pwm_l=self.latest_pwm[0],
