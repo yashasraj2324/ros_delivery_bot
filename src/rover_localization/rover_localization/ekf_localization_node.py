@@ -112,8 +112,9 @@ class EkfLocalizationNode(Node):
         ticks_for_ekf = self.latest_ticks
         if self.odom_mode == 'hybrid':
             motors_active = abs(self.latest_pwm[0]) > 0.05 or abs(self.latest_pwm[1]) > 0.05
+            same_dir = (self.latest_pwm[0] * self.latest_pwm[1]) > 0.0
             cmd_fresh = (now - self.latest_cmd_t) <= 0.6
-            if motors_active and cmd_fresh and self.mpt > 0.0:
+            if motors_active and same_dir and cmd_fresh and abs(self.latest_cmd_v) >= 0.10 and self.mpt > 0.0:
                 self.hybrid_tick_acc += (self.latest_cmd_v * self.cmd_vel_scale * dt) / self.mpt
             t_int = int(round(self.hybrid_tick_acc))
             ticks_for_ekf = [t_int, t_int, t_int, t_int]
