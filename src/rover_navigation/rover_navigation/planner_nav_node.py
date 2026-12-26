@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from pathlib import Path
 
 import rclpy
@@ -39,14 +40,18 @@ class PlannerNavNode(Node):
         self.last_aruco_id = -1
         self.markers: dict[int, dict] = {}
         self.tinyml_v_scale = 1.0
+        self.last_filtered_us_t = [0.0, 0.0, 0.0]
 
         self.pub_cmd = self.create_publisher(Twist, '/cmd_vel', 10)
         self.pub_status = self.create_publisher(String, '/delivery/status', 10)
 
         self.create_subscription(Odometry, '/odom/fused', self._on_odom, 10)
-        self.create_subscription(Range, '/range/front/filtered', lambda m: self._on_us(0, m), qos_profile_sensor_data)
-        self.create_subscription(Range, '/range/left/filtered', lambda m: self._on_us(1, m), qos_profile_sensor_data)
-        self.create_subscription(Range, '/range/right/filtered', lambda m: self._on_us(2, m), qos_profile_sensor_data)
+        self.create_subscription(Range, '/range/front/filtered', lambda m: self._on_us_filtered(0, m), qos_profile_sensor_data)
+        self.create_subscription(Range, '/range/left/filtered', lambda m: self._on_us_filtered(1, m), qos_profile_sensor_data)
+        self.create_subscription(Range, '/range/right/filtered', lambda m: self._on_us_filtered(2, m), qos_profile_sensor_data)
+        self.create_subscription(Range, '/range/front', lambda m: self._on_us_raw(0, m), qos_profile_sensor_data)
+        self.create_subscription(Range, '/range/left', lambda m: self._on_us_raw(1, m), qos_profile_sensor_data)
+        self.create_subscription(Range, '/range/right', lambda m: self._on_us_raw(2, m), qos_profile_sensor_data)
         self.create_subscription(ArucoPoseArray, '/aruco/detections', self._on_aruco, 10)
         self.create_subscription(String, '/tinyml/state', self._on_tinyml, 10)
 
@@ -69,6 +74,14 @@ class PlannerNavNode(Node):
     def _on_us(self, idx: int, msg: Range) -> None:
         r = float(msg.range)
         self.us[idx] = 3.5 if not math.isfinite(r) or r < 0 else r
+
+    def _on_us_filtered(self, idx: int, msg: Range) -> None:
+        self.last_filtered_us_t[idx] = time.monotonic()
+        self._on_us(idx, msg)
+
+    def _on_us_raw(self, idx: int, msg: Range) -> None:
+        if (time.monotonic() - self.last_filtered_us_t[idx]) > 0.5:
+            self._on_us(idx, msg)
 
     def _on_tinyml(self, msg: String) -> None:
         try:
