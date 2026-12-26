@@ -254,12 +254,20 @@ class DeliveryNavigator:
                 yaw_err = wrap_angle(math.atan2(ty_b - y, tx_b - x) - th)
                 self.phase = 'BYPASSING'
                 if abs(yaw_err) > 0.42:
-                    v_cmd, w_cmd = 0.0, max(-self.max_omega, min(self.max_omega, 2.4 * yaw_err))
+                    v_cmd = 0.07 if us_front >= 0.45 else 0.0
+                    w_cmd = max(-self.max_omega, min(self.max_omega, 2.4 * yaw_err))
                 else:
                     v_cmd = 0.28 if us_front > 0.50 else 0.08
                     w_cmd = max(-self.max_omega, min(self.max_omega, 2.2 * yaw_err))
 
-        elif us_front < 0.82 and 0 < self.wp_idx < len(self.node_path):
+        elif (
+            us_front < 0.82
+            and 0 < self.wp_idx < len(self.node_path)
+            and abs(wrap_angle(math.atan2(
+                self.nodes[self.node_path[self.wp_idx]]['y'] - y,
+                self.nodes[self.node_path[self.wp_idx]]['x'] - x,
+            ) - th)) <= 0.65
+        ):
             self._block_timer += dt_s
             if self._block_timer >= 0.40:
                 prev_n, next_n = self.node_path[self.wp_idx - 1], self.node_path[self.wp_idx]
@@ -310,7 +318,7 @@ class DeliveryNavigator:
 
                 if abs(yaw_err) > 0.28 and dist >= 0.25:
                     self.phase = 'TURNING'
-                    v_cmd = 0.0
+                    v_cmd = 0.07 if us_front >= 0.45 else 0.0
                     w_cmd = max(-self.max_omega, min(self.max_omega, 2.2 * yaw_err))
                 else:
                     is_final = self.wp_idx == len(self.node_path) - 1 and dist < 0.90

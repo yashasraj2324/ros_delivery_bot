@@ -181,6 +181,18 @@ def test_mode2_tier1_bypass_and_tier2_reroute() -> None:
     nav3.step(pose=(2.0, -0.14, 0.0), us_front=3.5, us_left=3.5, us_right=3.5, dt_s=0.05)
     assert nav3.mode == 'ARRIVED'
 
+    # 4. Turning around toward dock does not trigger BYPASSING on side wall and uses anti-stiction creep
+    nav4 = DeliveryNavigator(cruise_speed_mps=0.15)
+    nav4.load_graph(
+        [{'id': 'dock', 'x': 0.0, 'y': 0.0}, {'id': 'n1', 'x': 2.0, 'y': 0.0}],
+        [{'u': 'dock', 'v': 'n1', 'dist_m': 2.0, 'w_edge_m': 2.0, 'open_space': True}],
+    )
+    assert nav4.start_goal(2.0, 0.0, 'dock')
+    for _ in range(12):
+        v_turn, w_turn = nav4.step(pose=(2.0, 0.0, 1.3), us_front=0.55, us_left=2.1, us_right=0.55, dt_s=0.05)
+    assert nav4.phase == 'TURNING' and nav4.bypass_active is False
+    assert abs(v_turn - 0.07) < 1e-6 and w_turn > 0.5
+
 
 def test_ws_gateway_protocol_strict_backend_validation() -> None:
     hello = build_hello_envelope('rover-01')
