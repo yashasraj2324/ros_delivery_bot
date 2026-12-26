@@ -325,8 +325,9 @@ class DeliveryNavigator:
                     self.phase = 'DOCKING' if is_final else ('REROUTING' if self.rerouted else 'DRIVING')
                     if is_final and target_marker_seen and target_marker_err is not None:
                         self.marker_check = 'VERIFIED'
-                    v_scale = (0.80 if self.cruise_speed <= 0.20 else 0.55) if is_final else 1.0
-                    v_cmd = min(self.cruise_speed * v_scale, max(0.12, 0.75 * dist))
+                    v_scale = (1.0 if self.cruise_speed <= 0.20 else 0.55) if is_final else 1.0
+                    v_min = 0.15 if self.cruise_speed <= 0.20 else 0.14
+                    v_cmd = min(self.cruise_speed * v_scale, max(v_min, 0.75 * dist))
                     w_cmd = max(-self.max_omega, min(self.max_omega, 2.0 * yaw_err + lat_trim))
 
         wps = [(self.nodes[nid]['x'], self.nodes[nid]['y']) for nid in self.node_path]
