@@ -287,7 +287,7 @@ class DeliveryNavigator:
             dx, dy = tgt['x'] - x, tgt['y'] - y
             dist = math.hypot(dx, dy)
 
-            if dist < 0.10 or (self.wp_idx < len(self.node_path) - 1 and dist < 0.24):
+            if dist < 0.15 or (self.wp_idx < len(self.node_path) - 1 and dist < 0.24):
                 if self.wp_idx < len(self.node_path) - 1:
                     self.wp_idx += 1
                 else:
@@ -308,7 +308,7 @@ class DeliveryNavigator:
                             if abs((us_left + us_right + 0.18) - e_info['w_edge_m']) < 0.30 and abs(yaw_err) < 0.30:
                                 lat_trim = max(-0.22, min(0.22, 0.45 * 0.5 * (us_left - us_right)))
 
-                if abs(yaw_err) > 0.28:
+                if abs(yaw_err) > 0.28 and dist >= 0.25:
                     self.phase = 'TURNING'
                     v_cmd = 0.0
                     w_cmd = max(-self.max_omega, min(self.max_omega, 2.2 * yaw_err))
@@ -317,8 +317,8 @@ class DeliveryNavigator:
                     self.phase = 'DOCKING' if is_final else ('REROUTING' if self.rerouted else 'DRIVING')
                     if is_final and target_marker_seen and target_marker_err is not None:
                         self.marker_check = 'VERIFIED'
-                    v_scale = 0.55 if is_final else 1.0
-                    v_cmd = min(self.cruise_speed * v_scale, max(0.14, 0.75 * dist))
+                    v_scale = (0.80 if self.cruise_speed <= 0.20 else 0.55) if is_final else 1.0
+                    v_cmd = min(self.cruise_speed * v_scale, max(0.12, 0.75 * dist))
                     w_cmd = max(-self.max_omega, min(self.max_omega, 2.0 * yaw_err + lat_trim))
 
         wps = [(self.nodes[nid]['x'], self.nodes[nid]['y']) for nid in self.node_path]

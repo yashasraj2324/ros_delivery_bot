@@ -167,6 +167,20 @@ def test_mode2_tier1_bypass_and_tier2_reroute() -> None:
     assert nav2.node_path == ['dock', 'n3', 'n2']
     assert nav2.dist_remaining_m > 4.0 and nav2.eta_s > 5.0
 
+    # 3. Low-speed docking floor (>= 0.12 m/s) and no near-goal spin (< 0.25 m)
+    nav3 = DeliveryNavigator(cruise_speed_mps=0.15)
+    nav3.load_graph(
+        [{'id': 'dock', 'x': 0.0, 'y': 0.0}, {'id': 'n1', 'x': 2.0, 'y': 0.0}],
+        [{'u': 'dock', 'v': 'n1', 'dist_m': 2.0, 'w_edge_m': 2.0, 'open_space': True}],
+    )
+    assert nav3.start_goal(0.0, 0.0, 'n1')
+    v_dock, _ = nav3.step(pose=(1.5, 0.0, 0.0), us_front=3.5, us_left=3.5, us_right=3.5, dt_s=0.05)
+    assert nav3.phase == 'DOCKING' and v_dock >= 0.12 - 1e-6
+    v_near, _ = nav3.step(pose=(2.0, -0.20, 0.0), us_front=3.5, us_left=3.5, us_right=3.5, dt_s=0.05)
+    assert nav3.phase != 'TURNING' and v_near > 0.0
+    nav3.step(pose=(2.0, -0.14, 0.0), us_front=3.5, us_left=3.5, us_right=3.5, dt_s=0.05)
+    assert nav3.mode == 'ARRIVED'
+
 
 def test_ws_gateway_protocol_strict_backend_validation() -> None:
     hello = build_hello_envelope('rover-01')

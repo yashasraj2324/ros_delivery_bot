@@ -20,7 +20,7 @@ ekf_localization_node:
     dropout_streak_cycles: 8        # 8 active cycles -> single-wheel fault fallback
     markers_json: "~/robot_data/maps/office_corridor/markers.json"
     odom_mode: "hybrid"             # 'hybrid' (cmd_vel+PWM+IMU) until PB12..15 have 100nF caps, then 'encoders'
-    cmd_vel_linear_scale: 1.0
+    cmd_vel_linear_scale: 7.5
 
 mapping_recorder_node:
   ros__parameters:
@@ -32,7 +32,7 @@ planner_nav_node:
   ros__parameters:
     maps_root: "~/robot_data/maps"
     map_name: "office_corridor"
-    cruise_speed_mps: 0.45
+    cruise_speed_mps: 0.15
 
 ws_gateway_bridge_node:
   ros__parameters:
