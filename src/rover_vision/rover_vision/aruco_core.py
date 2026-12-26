@@ -38,14 +38,24 @@ def default_camera_matrix(width: int = 640, height: int = 480, hfov_deg: float =
     return np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
 
 
+_DETECTOR_CACHE: dict = {}
+
+
 def _detect_dict_4x4_50(gray: np.ndarray):
-    aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
-    if hasattr(cv2.aruco, 'ArucoDetector'):
-        params = cv2.aruco.DetectorParameters()
-        detector = cv2.aruco.ArucoDetector(aruco_dict, params)
-        return detector.detectMarkers(gray)
-    params = cv2.aruco.DetectorParameters_create()
-    return cv2.aruco.detectMarkers(gray, aruco_dict, parameters=params)
+    """Detect DICT_4X4_50 markers. The dictionary/parameters/detector are built once and reused
+    (rebuilding them for every frame of every camera was pure overhead)."""
+    cache = _DETECTOR_CACHE
+    if not cache:
+        cache['dict'] = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+        if hasattr(cv2.aruco, 'ArucoDetector'):
+            cache['params'] = cv2.aruco.DetectorParameters()
+            cache['detector'] = cv2.aruco.ArucoDetector(cache['dict'], cache['params'])
+        else:
+            cache['params'] = cv2.aruco.DetectorParameters_create()
+            cache['detector'] = None
+    if cache['detector'] is not None:
+        return cache['detector'].detectMarkers(gray)
+    return cv2.aruco.detectMarkers(gray, cache['dict'], parameters=cache['params'])
 
 
 def detect_aruco_poses(
