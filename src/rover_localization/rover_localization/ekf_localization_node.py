@@ -39,7 +39,7 @@ class EkfLocalizationNode(Node):
         self.pub_odom = self.create_publisher(Odometry, '/odom/fused', 10)
         self.create_subscription(Imu, '/imu/data_raw', self._on_imu, qos_profile_sensor_data)
         self.create_subscription(Int32MultiArray, '/wheel_ticks', self._on_ticks, qos_profile_sensor_data)
-        self.create_subscription(Int16MultiArray, '/motors/pwm_feedback', self._on_pwm, 10)
+        self.create_subscription(Int16MultiArray, '/motors/pwm_feedback', self._on_pwm, qos_profile_sensor_data)
         self.create_subscription(String, '/tinyml/state', self._on_tinyml, 10)
         self.create_subscription(ArucoPoseArray, '/aruco/detections', self._on_aruco, 10)
         self.create_subscription(PoseWithCovarianceStamped, '/initialpose', self._on_reset_pose, 10)
